@@ -51,6 +51,10 @@ export async function getProviderConnections(filter: JsonRecord = {}) {
     conditions.push("provider = @provider");
     params.provider = filter.provider;
   }
+  if (filter.authType) {
+    conditions.push("auth_type = @authType");
+    params.authType = filter.authType;
+  }
   if (filter.isActive !== undefined) {
     conditions.push("is_active = @isActive");
     params.isActive = filter.isActive ? 1 : 0;

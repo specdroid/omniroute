@@ -453,7 +453,7 @@ export async function checkConnection(conn: ProviderConnection): Promise<boolean
   let hasKnownExpiry = tokenExpiresAt > 0;
   let isAboutToExpire = hasKnownExpiry && tokenExpiresAt - Date.now() < TOKEN_EXPIRY_BUFFER;
 
-  let isRotatingProvider = ROTATING_REFRESH_PROVIDERS.has(conn.provider);
+  let isRotatingProvider = ROTATING_REFRESH_PROVIDERS.has(String(conn.provider || "").toLowerCase());
   let intervalMs = intervalMin * 60 * 1000;
   let shouldRefreshByInterval =
     !hasKnownExpiry && !isRotatingProvider && Date.now() - lastCheck >= intervalMs;
@@ -641,7 +641,7 @@ export async function checkConnection(conn: ProviderConnection): Promise<boolean
   // and is the root cause of "adding account B invalidates account A" reports.
   // The interval path is kept ONLY for non-rotating providers where token state can
   // drift silently (e.g. cookie-based, opaque sessions without expires_at).
-  isRotatingProvider = ROTATING_REFRESH_PROVIDERS.has(conn.provider);
+  isRotatingProvider = ROTATING_REFRESH_PROVIDERS.has(String(conn.provider || "").toLowerCase());
   shouldRefreshByInterval =
     !hasKnownExpiry && !isRotatingProvider && Date.now() - lastCheck >= intervalMs;
 
