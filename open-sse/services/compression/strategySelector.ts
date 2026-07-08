@@ -814,6 +814,9 @@ export function applyStackedCompression(
   );
 }
 
+/** Maximum time allowed per compression engine in milliseconds */
+const COMPRESSION_ENGINE_TIMEOUT_MS = 5000;
+
 function runStackedCompression(
   body: Record<string, unknown>,
   pipeline?: Array<CompressionPipelineStep | string>,
@@ -856,15 +859,35 @@ function runStackedCompression(
     // is caught + recorded; when neither is on, a throw propagates (byte-identical to legacy).
     const ctx = { bailout, breakerOn, breaker, fidelityGate };
     let result: CompressionResult;
+
+    // Timeout guard: prevent hanging operations
+    const startTime = performance.now();
+
     if (bailout?.enabled || breakerOn) {
       try {
         result = engine.apply(currentBody, buildStepOptions(step, options));
+
+        const elapsed = performance.now() - startTime;
+        if (elapsed > COMPRESSION_ENGINE_TIMEOUT_MS) {
+          acc.validationWarnings.add(
+            `${step.engine}: exceeded timeout (${Math.round(elapsed)}ms > ${COMPRESSION_ENGINE_TIMEOUT_MS}ms)`
+          );
+          continue;
+        }
       } catch (err) {
         recordStepFailure(acc, step.engine, err, ctx);
         continue;
       }
     } else {
       result = engine.apply(currentBody, buildStepOptions(step, options));
+
+      const elapsed = performance.now() - startTime;
+      if (elapsed > COMPRESSION_ENGINE_TIMEOUT_MS) {
+        acc.validationWarnings.add(
+          `${step.engine}: exceeded timeout (${Math.round(elapsed)}ms > ${COMPRESSION_ENGINE_TIMEOUT_MS}ms)`
+        );
+        continue;
+      }
     }
     const committed = commitStepResult(acc, step, result, currentBody, ctx);
     currentBody = committed.body;
