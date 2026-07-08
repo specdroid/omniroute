@@ -16,7 +16,12 @@ const LEAF = join(REQ, "openai-to-kiro/messageHelpers.ts");
 
 test("leaf hosts the pure helpers and does not import the host", () => {
   const src = readFileSync(LEAF, "utf8");
-  for (const sym of ["parseToolInput", "normalizeKiroToolSchema", "serializeToolResultContent"]) {
+  for (const sym of [
+    "parseToolInput",
+    "normalizeKiroToolSchema",
+    "compactKiroToolDescription",
+    "serializeToolResultContent",
+  ]) {
     assert.match(src, new RegExp(`export function ${sym}\\b`));
   }
   assert.doesNotMatch(src, /from "\.\.\/openai-to-kiro\.ts"/);
@@ -41,4 +46,36 @@ test("normalizeKiroToolSchema strips empty required arrays and additionalPropert
   assert.equal("required" in out, false);
   assert.equal("additionalProperties" in out, false);
   assert.deepEqual(out.properties, { a: { type: "string" } });
+});
+
+test("normalizeKiroToolSchema strips verbose descriptive metadata recursively", async () => {
+  const { normalizeKiroToolSchema } =
+    await import("../../open-sse/translator/request/openai-to-kiro/messageHelpers.ts");
+  const out = normalizeKiroToolSchema({
+    type: "object",
+    title: "Root title",
+    description: "Root description",
+    properties: {
+      a: {
+        type: "string",
+        description: "A field",
+        title: "A title",
+        default: "x",
+        examples: ["x"],
+      },
+    },
+  });
+  assert.equal("title" in out, false);
+  assert.equal("description" in out, false);
+  assert.deepEqual(out.properties, { a: { type: "string" } });
+});
+
+test("compactKiroToolDescription trims oversized prose", async () => {
+  const { compactKiroToolDescription } =
+    await import("../../open-sse/translator/request/openai-to-kiro/messageHelpers.ts");
+  const raw = "A".repeat(500);
+  const out = compactKiroToolDescription(raw, "read");
+  assert.ok(out.length <= 280, `expected <=280 chars, got ${out.length}`);
+  assert.match(out, /^A+/);
+  assert.match(out, /…$/);
 });

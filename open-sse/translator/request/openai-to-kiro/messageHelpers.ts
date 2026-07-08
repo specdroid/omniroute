@@ -27,6 +27,12 @@ export function parseToolInput(value: unknown) {
  * Kiro returns 400 "Improperly formed request" if:
  * - `required` is an empty array []
  * - `additionalProperties` is present anywhere
+ *
+ * We also strip verbose descriptive metadata (`description`, `title`, examples,
+ * defaults, etc.) because Kiro request bodies with agent-sized tool schemas can
+ * exceed hundreds of KB and intermittently trip opaque upstream 500s. The tool
+ * name plus the structural schema is sufficient for Kiro tool-use routing; the
+ * full prose is disproportionately expensive on this provider.
  */
 export function normalizeKiroToolSchema(schema: unknown): Record<string, unknown> {
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
@@ -41,8 +47,15 @@ export function normalizeKiroToolSchema(schema: unknown): Record<string, unknown
     if (key === "required" && Array.isArray(value) && value.length === 0) {
       continue;
     }
-    // Skip additionalProperties — Kiro doesn't support it
-    if (key === "additionalProperties") {
+    // Skip unsupported / verbose metadata
+    if (
+      key === "additionalProperties" ||
+      key === "description" ||
+      key === "title" ||
+      key === "examples" ||
+      key === "default" ||
+      key === "$schema"
+    ) {
       continue;
     }
     // Recursively process nested objects
@@ -71,6 +84,24 @@ export function normalizeKiroToolSchema(schema: unknown): Record<string, unknown
   }
 
   return result;
+}
+
+const KIRO_TOOL_DESCRIPTION_MAX = 280;
+
+/**
+ * Shrink large tool descriptions for Kiro.
+ *
+ * Kiro sees the full tool schema on every request. With agent-style tools this
+ * balloons request bodies past 300-400 KB; historical prod 500s on `kiro/auto`
+ * were all large tool-rich streaming requests. Keep a terse summary here so the
+ * upstream still has a description signal without shipping the full manual every
+ * time.
+ */
+export function compactKiroToolDescription(description: unknown, name: string): string {
+  const normalized = typeof description === "string" ? description.replace(/\s+/g, " ").trim() : "";
+  if (!normalized) return `Tool: ${name}`;
+  if (normalized.length <= KIRO_TOOL_DESCRIPTION_MAX) return normalized;
+  return `${normalized.slice(0, KIRO_TOOL_DESCRIPTION_MAX - 1).trimEnd()}…`;
 }
 
 export function serializeToolResultContent(content: unknown): string {

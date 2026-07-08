@@ -61,7 +61,7 @@ services:
     env_file: .env
     environment: *id001
     volumes:
-    - ~/.omniroute:/app/data
+    - /home/openclaw/.omniroute:/app/data
     healthcheck: *id002
     container_name: omniroute
     build:
@@ -79,7 +79,7 @@ services:
     env_file: .env
     environment: *id001
     volumes:
-    - ~/.omniroute:/app/data
+    - /home/openclaw/.omniroute:/app/data
     healthcheck: *id002
     container_name: omniroute
     build:
@@ -97,7 +97,7 @@ services:
     env_file: .env
     environment: *id001
     volumes:
-    - ~/.omniroute:/app/data
+    - /home/openclaw/.omniroute:/app/data
     - /var/run/docker.sock:/var/run/docker.sock
     - /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro
     - ${AUTO_UPDATE_HOST_REPO_DIR:-.}:/workspace/omniroute:rw
@@ -128,7 +128,7 @@ services:
     - CLI_ALLOW_CONFIG_WRITES=true
     - NODE_OPTIONS=--max-old-space-size=6144
     volumes:
-    - ~/.omniroute:/app/data
+    - /home/openclaw/.omniroute:/app/data
     - ~/.local/bin:/host-local/bin:ro
     - ~/.codex:/host-home/.codex:rw
     - ~/.claude:/host-home/.claude:rw
