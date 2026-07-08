@@ -838,8 +838,18 @@ function runStackedCompression(
   const fidelityGate = options?.fidelityGate ?? options?.config?.fidelityGate;
   const onStep = options?.onEngineStep;
   const totalSteps = steps.length;
+  // Early exit: empty pipeline
   let stepIdx = 0;
-
+  if (steps.length === 0) {
+    return finalizeStackedResult(
+      body,
+      body,
+      false,
+      acc,
+      start,
+      options?.compressionComboId ?? options?.config?.compressionComboId ?? null
+    );
+  }
   for (const step of steps) {
     const engine = getCompressionEngine(step.engine);
     if (!engine) {
@@ -961,7 +971,18 @@ async function runStackedCompressionAsync(
   const fidelityGate = options?.fidelityGate ?? options?.config?.fidelityGate;
   const onStep = options?.onEngineStep;
   const totalSteps = steps.length;
+  // Early exit: If no engines in pipeline, return original body unchanged
   let stepIdx = 0;
+  if (steps.length === 0) {
+    return finalizeStackedResult(
+      body,
+      body,
+      false,
+      acc,
+      start,
+      options?.compressionComboId ?? options?.config?.compressionComboId
+    );
+  }
 
   for (const step of steps) {
     const engine = getCompressionEngine(step.engine);
