@@ -7,8 +7,7 @@
  */
 
 export {
-  // Provider Connections
-  getProviderConnections,
+  // Provider Connections (through readCache)
   getProviderConnectionsHealth,
   getProviderConnectionById,
   createProviderConnection,
@@ -239,6 +238,7 @@ export {
   getCachedSettings,
   getCachedPricing,
   getCachedProviderConnections,
+  getCachedProviderConnections as getProviderConnections,
   getCachedLKGP,
   setCachedLKGP,
   invalidateDbCache,
