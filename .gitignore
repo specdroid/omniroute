@@ -236,3 +236,4 @@ _artifacts/
 
 # AI agent/continuation tool internal state
 .omo/
+.claude-flow/
