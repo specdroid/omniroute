@@ -208,18 +208,11 @@ async function loadRtkFiltersAsync(
   const results = await Promise.all(sources.map(parseFilterFileAsync));
   return results.flat();
 }
-
-export async function preloadRtkFilters(options: RtkFilterLoadOptions = {}): Promise<void> {
-  const filters = await loadRtkFiltersAsync(options);
-  const currentCacheKey = [
-    options.projectRoot || "",
-    options.globalDir || "",
-    options.includeBuiltin ?? true,
-  ].join("|");
+export async function preloadRtkFilters(): Promise<void> {
+  const filters = await loadRtkFiltersAsync({ customFiltersEnabled: true });
   cache = filters;
-  cacheKey = currentCacheKey;
+  cacheKey = [process.cwd(), getDataDir(), getFiltersDir(), "true"].join("|");
 }
-
 export function loadRtkFilters(options: RtkFilterLoadOptions = {}): RtkFilterDefinition[] {
   const currentCacheKey = [
     process.cwd(),
