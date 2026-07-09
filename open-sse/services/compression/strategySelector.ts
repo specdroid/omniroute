@@ -288,14 +288,19 @@ function runCompression(
   if (mode === "off") {
     return { body, compressed: false, stats: null };
   }
+  // Early exit: skip memoization entirely if mode is non-deterministic
   if (
+    options?.config?.memoizeCompressionResults === true &&
+    !isDeterministicMode(mode, options.config)
+  ) {
+    // Non-deterministic mode: skip memoization
+  } else if (
     options?.config?.memoizeCompressionResults === true &&
     // Only memoize for an explicit principal — a missing principalId would collapse
     // authenticated callers into the shared anonymous (null) key space and let one
     // principal receive another's cached body. No principal ⇒ skip the cache.
     typeof options?.principalId === "string" &&
-    options.principalId.length > 0 &&
-    isDeterministicMode(mode, options.config)
+    options.principalId.length > 0
   ) {
     const key = makeMemoKey(
       body,
