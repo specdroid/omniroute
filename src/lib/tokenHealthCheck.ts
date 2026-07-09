@@ -26,12 +26,13 @@ import {
 } from "@omniroute/open-sse/services/tokenRefresh.ts";
 import { pickMaskedDisplayValue } from "@/shared/utils/maskEmail";
 
-interface ProviderConnection {
+export interface ProviderConnection {
+  [key: string]: unknown;
   id: string;
   provider: string;
   name?: string | null;
   email?: string | null;
-  isActive?: boolean | null;
+  isActive?: boolean | undefined;
   healthCheckInterval?: number | null;
   lastHealthCheckAt?: string | null;
   tokenExpiresAt?: string | null;
@@ -453,7 +454,9 @@ export async function checkConnection(conn: ProviderConnection): Promise<boolean
   let hasKnownExpiry = tokenExpiresAt > 0;
   let isAboutToExpire = hasKnownExpiry && tokenExpiresAt - Date.now() < TOKEN_EXPIRY_BUFFER;
 
-  let isRotatingProvider = ROTATING_REFRESH_PROVIDERS.has(String(conn.provider || "").toLowerCase());
+  let isRotatingProvider = ROTATING_REFRESH_PROVIDERS.has(
+    String(conn.provider || "").toLowerCase()
+  );
   let intervalMs = intervalMin * 60 * 1000;
   let shouldRefreshByInterval =
     !hasKnownExpiry && !isRotatingProvider && Date.now() - lastCheck >= intervalMs;

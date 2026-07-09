@@ -26,7 +26,7 @@ import {
   toStringOrNull,
   toNumberOrZero,
 } from "./providers/columns";
-import type { ProviderConnection } from "@/types";
+import type { ProviderConnection } from "@/lib/tokenHealthCheck";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -68,7 +68,7 @@ export async function getProviderConnections(
   }
   sql += " ORDER BY priority ASC, updated_at DESC";
 
-  const rows = db.prepare(sql).all(params);
+  const rows = db.prepare<ProviderConnection>(sql).all(params);
   return rows.map((r) => {
     const camelRow = rowToCamel(r);
     return decryptConnectionFields(
@@ -80,7 +80,7 @@ export async function getProviderConnections(
         camelRow
       )
     );
-  });
+  }) as ProviderConnection[];
 }
 
 /**
