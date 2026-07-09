@@ -1,6 +1,7 @@
 import { registerCompressionEngine, getCompressionEngine } from "./registry.ts";
 import { aggressiveEngine, cavemanEngine, liteEngine, ultraEngine } from "./cavemanAdapter.ts";
 import { rtkEngine } from "./rtk/index.ts";
+import { preloadRtkFilters } from "./rtk/filterLoader.ts";
 import { sessionDedupEngine } from "./session-dedup/index.ts";
 import { headroomEngine } from "./headroom/index.ts";
 import { ccrEngine } from "./ccr/index.ts";
@@ -39,4 +40,6 @@ export function registerBuiltinCompressionEngines(): void {
   for (const { id, engine } of engines) {
     if (!getCompressionEngine(id)) registerCompressionEngine(engine);
   }
+  // Preload RTK filters asynchronously in background to populate cache
+  preloadRtkFilters().catch((err) => console.warn("[RTK] Background filter preload failed:", err));
 }

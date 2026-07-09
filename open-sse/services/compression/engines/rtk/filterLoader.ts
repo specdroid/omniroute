@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
@@ -177,6 +178,46 @@ function parseFilterFile(source: FilterSource): RtkFilterDefinition[] {
     });
     return [];
   }
+}
+
+async function parseFilterFileAsync(source: FilterSource): Promise<RtkFilterDefinition[]> {
+  try {
+    const content = await readFile(source.path, "utf8");
+    const parsed = JSON.parse(content);
+    const entries = Array.isArray(parsed) ? parsed : [parsed];
+    return entries.map(validateRtkFilter);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (source.source === "builtin") {
+      throw new Error(`Invalid RTK filter ${path.basename(source.path)}: ${message}`);
+    }
+    diagnostics.push({
+      source: source.source,
+      path: source.path,
+      level: "warning",
+      message: `Invalid custom RTK filter skipped: ${message}`,
+    });
+    return [];
+  }
+}
+
+async function loadRtkFiltersAsync(
+  options: RtkFilterLoadOptions = {}
+): Promise<RtkFilterDefinition[]> {
+  const sources = collectFilterSources(options);
+  const results = await Promise.all(sources.map(parseFilterFileAsync));
+  return results.flat();
+}
+
+export async function preloadRtkFilters(options: RtkFilterLoadOptions = {}): Promise<void> {
+  const filters = await loadRtkFiltersAsync(options);
+  const currentCacheKey = [
+    options.projectRoot || "",
+    options.globalDir || "",
+    options.includeBuiltin ?? true,
+  ].join("|");
+  cache = filters;
+  cacheKey = currentCacheKey;
 }
 
 export function loadRtkFilters(options: RtkFilterLoadOptions = {}): RtkFilterDefinition[] {
