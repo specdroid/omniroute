@@ -23,6 +23,9 @@ function previewMessageContent(content: unknown): unknown {
         if (block.type === "image_url") {
           return { type: "image_url", image_url: { url: "[redacted_large_image_url]" } };
         }
+        if (block.type === "image" && block.image_url?.url?.startsWith?.("data:")) {
+          return { type: "image", image_url: { url: "[redacted_base64_image]" } };
+        }
         // Unknown block type — keep type tag only
         return { type: block.type };
       }

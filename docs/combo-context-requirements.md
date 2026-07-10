@@ -283,9 +283,9 @@ npm test tests/unit/combo/context-requirements-integration.test.ts
 
 ## Related
 
-- [Combo Strategies Documentation](./strategies.md)
-- [Model Capabilities Reference](./model-capabilities.md)
-- [Fusion Strategy Tuning](./fusion-tuning.md)
+- [Project README](../README.md)
+- [Combo Configuration Schema](../src/shared/validation/schemas/combo.ts)
+- [Backend Implementation](../open-sse/services/combo/contextRequirements.ts)
 
 ## Version History
 
