@@ -143,16 +143,16 @@ services:
       - ./data:/app/data
       # ── Host binary mounts (read-only) ──
       # Adjust paths below to match YOUR host system.
-      - ~/.local/bin:/host-local/bin:ro
+      - ${HOME}/.local/bin:/host-local/bin:ro
       # Node global binaries (adjust node version path)
-      # - ~/.nvm/versions/node/v24.14.1/bin:/host-node/bin:ro
+      # - ${HOME}/.nvm/versions/node/v24.14.1/bin:/host-node/bin:ro
       # ── Host config mounts (read-write) ──
-      - ~/.codex:/host-home/.codex:rw
-      - ~/.claude:/host-home/.claude:rw
-      - ~/.factory:/host-home/.factory:rw
-      - ~/.openclaw:/host-home/.openclaw:rw
-      - ~/.cursor:/host-home/.cursor:rw
-      - ~/.config/cursor:/host-home/.config/cursor:rw
+      - ${HOME}/.codex:/host-home/.codex:rw
+      - ${HOME}/.claude:/host-home/.claude:rw
+      - ${HOME}/.factory:/host-home/.factory:rw
+      - ${HOME}/.openclaw:/host-home/.openclaw:rw
+      - ${HOME}/.cursor:/host-home/.cursor:rw
+      - ${HOME}/.config/cursor:/host-home/.config/cursor:rw
     profiles:
       - host
 
