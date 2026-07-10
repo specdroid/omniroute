@@ -12,10 +12,11 @@ const MAX_FALLBACK_TOOL_LENGTH = 2000;
 export function applyFallbackLiteCompression(body: Record<string, unknown>): {
   body: Record<string, unknown>;
   compressed: boolean;
+  stats: null;
 } {
   const comboBody = body as ComboBody;
   if (!Array.isArray(comboBody.messages)) {
-    return { body, compressed: false };
+    return { body, compressed: false, stats: null };
   }
 
   let compressed = false;
@@ -37,5 +38,6 @@ export function applyFallbackLiteCompression(body: Record<string, unknown>): {
   return {
     body: { ...comboBody, messages },
     compressed,
+    stats: null,
   };
 }
