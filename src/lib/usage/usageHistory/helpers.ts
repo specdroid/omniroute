@@ -48,6 +48,92 @@ export const MAX_PREVIEW_STRING = 1200;
 export const MAX_PREVIEW_ARRAY_ITEMS = 12;
 export const MAX_PREVIEW_OBJECT_KEYS = 24;
 
+const PENDING_PREVIEW_MESSAGE_LIMIT = 1;
+const PENDING_PREVIEW_STRING_LIMIT = 256;
+const PENDING_SENSITIVE_KEYS: Record<string, true> = {
+  authorization: true,
+  Authorization: true,
+  api_key: true,
+  apiKey: true,
+  "api-key": true,
+  token: true,
+  access_token: true,
+  refresh_token: true,
+  password: true,
+  secret: true,
+};
+
+function truncatePendingPreviewText(value: string): string {
+  return value.length > PENDING_PREVIEW_STRING_LIMIT
+    ? `${value.slice(0, PENDING_PREVIEW_STRING_LIMIT)}...`
+    : value;
+}
+
+function compactPendingMessagePreview(message: unknown): unknown {
+  if (!message || typeof message !== "object") {
+    return typeof message === "string" ? truncatePendingPreviewText(message) : message;
+  }
+
+  const record = message as JsonRecord;
+  const preview: JsonRecord = {};
+  if (record.role !== undefined) preview.role = record.role;
+  if (record.name !== undefined) preview.name = record.name;
+  if (record.content !== undefined) {
+    preview.content =
+      typeof record.content === "string"
+        ? truncatePendingPreviewText(record.content)
+        : Array.isArray(record.content)
+          ? { itemCount: record.content.length }
+          : "[non-string-content]";
+  }
+  return preview;
+}
+
+function appendCompactPendingPreviewField(
+  preview: JsonRecord,
+  key: string,
+  entryValue: unknown
+): void {
+  if (PENDING_SENSITIVE_KEYS[key]) {
+    preview[key] = "[REDACTED]";
+    return;
+  }
+  if (key === "messages" && Array.isArray(entryValue)) {
+    preview.messageCount = entryValue.length;
+    preview.messages = entryValue
+      .slice(0, PENDING_PREVIEW_MESSAGE_LIMIT)
+      .map(compactPendingMessagePreview);
+    return;
+  }
+  if (key === "tools" && Array.isArray(entryValue)) {
+    preview.toolCount = entryValue.length;
+    return;
+  }
+  if (typeof entryValue === "string") {
+    preview[key] = truncatePendingPreviewText(entryValue);
+    return;
+  }
+  if (typeof entryValue === "number" || typeof entryValue === "boolean" || entryValue === null) {
+    preview[key] = entryValue;
+  }
+}
+
+export function compactPendingPayloadPreview(value: unknown): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "string") return truncatePendingPreviewText(value);
+  if (typeof value !== "object") return value;
+  if (Array.isArray(value)) return { itemCount: value.length };
+
+  const record = value as JsonRecord;
+  const preview: JsonRecord = {};
+
+  for (const [key, entryValue] of Object.entries(record)) {
+    appendCompactPendingPreviewField(preview, key, entryValue);
+  }
+
+  return preview;
+}
+
 export function truncatePendingPreview(value: unknown, depth = 0): unknown {
   if (depth >= MAX_PREVIEW_DEPTH) {
     return "[TRUNCATED_DEPTH]";

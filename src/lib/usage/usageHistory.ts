@@ -8,15 +8,14 @@
  */
 
 import { getDbInstance } from "../db/core";
-import { protectPayloadForLog } from "../logPayloads";
 import {
   asRecord,
+  compactPendingPayloadPreview,
   normalizeServiceTier,
   percentile,
   stdDev,
   toNumber,
   toStringOrNull,
-  truncatePendingPreview,
 } from "./usageHistory/helpers";
 import {
   clearCompletedDetails,
@@ -97,22 +96,16 @@ function normalizePendingMetadata(metadata?: PendingRequestMetadata): PendingReq
         : null;
   }
   if (metadata.clientRequest !== undefined) {
-    normalized.clientRequest = truncatePendingPreview(protectPayloadForLog(metadata.clientRequest));
+    normalized.clientRequest = compactPendingPayloadPreview(metadata.clientRequest);
   }
   if (metadata.providerRequest !== undefined) {
-    normalized.providerRequest = truncatePendingPreview(
-      protectPayloadForLog(metadata.providerRequest)
-    );
+    normalized.providerRequest = compactPendingPayloadPreview(metadata.providerRequest);
   }
   if (metadata.providerResponse !== undefined) {
-    normalized.providerResponse = truncatePendingPreview(
-      protectPayloadForLog(metadata.providerResponse)
-    );
+    normalized.providerResponse = compactPendingPayloadPreview(metadata.providerResponse);
   }
   if (metadata.clientResponse !== undefined) {
-    normalized.clientResponse = truncatePendingPreview(
-      protectPayloadForLog(metadata.clientResponse)
-    );
+    normalized.clientResponse = compactPendingPayloadPreview(metadata.clientResponse);
   }
   if (metadata.status !== undefined) {
     const status = Number(metadata.status);

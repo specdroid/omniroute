@@ -13,8 +13,26 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shouldSkipForPredictedTtft } from "../../open-sse/services/combo.ts";
+import { handleComboChat, shouldSkipForPredictedTtft } from "../../open-sse/services/combo.ts";
 import { getDefaultComboConfig, resolveComboConfig } from "../../open-sse/services/comboConfig.ts";
+
+function createLog() {
+  const entries: Array<{ level: string; tag: string; msg: string }> = [];
+  return {
+    info: (tag: string, msg: string) => entries.push({ level: "info", tag, msg }),
+    warn: (tag: string, msg: string) => entries.push({ level: "warn", tag, msg }),
+    error: (tag: string, msg: string) => entries.push({ level: "error", tag, msg }),
+    debug: (tag: string, msg: string) => entries.push({ level: "debug", tag, msg }),
+    entries,
+  };
+}
+
+function okResponse(body: unknown = { choices: [{ message: { content: "ok" } }] }) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
 
 // ── Predictive-TTFT circuit breaker (decision) ────────────────────────────────
 test("predictive-TTFT — skips a model whose avg latency exceeds the ceiling (enough samples)", () => {
@@ -45,6 +63,44 @@ test("hedging — defaults are opt-in (off) so normal combos never race", () => 
   assert.equal(d.hedgeDelayMs, 500);
   assert.equal(d.predictiveTtftMs, 0);
   assert.equal(d.zeroLatencyOptimizationsEnabled, false);
+});
+
+test("hedging — large request bodies suppress hedging even with zero-latency opt-in", async () => {
+  const calls: string[] = [];
+  const largeBody = {
+    messages: [{ role: "user", content: "x".repeat(300_000) }],
+  };
+
+  const result = await handleComboChat({
+    body: largeBody,
+    combo: {
+      name: "hedging-disabled-for-large-body",
+      strategy: "priority",
+      models: ["model-a", "model-b"],
+      config: {
+        maxRetries: 0,
+        retryDelayMs: 1,
+        zeroLatencyOptimizationsEnabled: true,
+        hedging: true,
+        hedgeDelayMs: 1,
+      },
+    },
+    handleSingleModel: async (_body, modelStr) => {
+      calls.push(String(modelStr));
+      return okResponse({ choices: [{ message: { content: modelStr } }] });
+    },
+    isModelAvailable: async () => true,
+    log: createLog(),
+    settings: null,
+    relayOptions: null as never,
+    allCombos: null,
+  });
+
+  const payload = (await result.json()) as { choices: Array<{ message: { content: string } }> };
+
+  assert.equal(result.status, 200);
+  assert.equal(payload.choices[0].message.content, "model-a");
+  assert.deepEqual(calls, ["model-a"]);
 });
 
 test("hedging — per-combo config overrides the zero-latency defaults", () => {

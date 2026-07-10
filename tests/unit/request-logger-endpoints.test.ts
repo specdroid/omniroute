@@ -44,7 +44,10 @@ test("RequestLoggerV2 detail fetch uses /api/logs/[id] and not /api/logs/active"
 test("trackPendingRequest creates a detail entry", () => {
   usageHistory.clearPendingRequests();
   usageHistory.trackPendingRequest("gpt-4", "openai", "conn-1", true, {
-    clientRequest: { messages: [{ role: "user", content: "hi" }] },
+    clientRequest: {
+      messages: [{ role: "user", content: "hi" }],
+      metadata: { huge: "x".repeat(2000) },
+    },
     providerRequest: { model: "gpt-4" },
     providerUrl: "https://api.openai.com/v1/chat/completions",
   });
@@ -58,7 +61,12 @@ test("trackPendingRequest creates a detail entry", () => {
   assert.ok(detail.id, "should have an id");
   assert.ok(detail.startedAt > 0, "should have startedAt timestamp");
   assert.ok(detail.clientRequest, "should preserve clientRequest");
+  assert.equal(detail.clientRequest.messageCount, 1);
   assert.equal(detail.clientRequest.messages[0].content, "hi");
+  assert.ok(
+    !("metadata" in detail.clientRequest),
+    "pending preview should drop unrelated large payload branches"
+  );
 });
 
 test("trackPendingRequest decrements and removes detail on finish", () => {
