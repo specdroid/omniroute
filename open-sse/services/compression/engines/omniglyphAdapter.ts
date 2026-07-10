@@ -16,10 +16,27 @@
  * `sampling: true`: perda é INTENCIONAL (byte-exatos viajam no factsheet em
  * texto) — o fidelity gate pula esta engine por design, não por acidente.
  */
+import { createRequire } from "node:module";
 import type { CompressionEngine, CompressionEngineApplyOptions } from "./types.ts";
 import type { CompressionResult } from "../types.ts";
 import { createCompressionStats } from "../stats.ts";
-import { transformAnthropicMessages, isOmniGlyphSupportedModel } from "omniglyph";
+
+type OptionalOmniglyphModule = {
+  transformAnthropicMessages: (input: {
+    body: Uint8Array;
+    model: string;
+  }) => Promise<{ applied: boolean; body: Uint8Array; reason?: string }>;
+  isOmniGlyphSupportedModel: (model: string) => boolean;
+};
+
+const require = createRequire(import.meta.url);
+const optionalOmniglyph = (() => {
+  try {
+    return require("omniglyph") as OptionalOmniglyphModule;
+  } catch {
+    return null;
+  }
+})();
 
 function skip(body: Record<string, unknown>, reason: string): CompressionResult {
   try {
@@ -47,9 +64,11 @@ async function applyOmniglyph(
   body: Record<string, unknown>,
   options?: CompressionEngineApplyOptions
 ): Promise<CompressionResult> {
-  const model = options?.model ?? (body as { model?: string }).model ?? "";
+  const modelFromBody = typeof body.model === "string" ? body.model : "";
+  const model = options?.model ?? modelFromBody;
   if (options?.supportsVision !== true) return skip(body, "no_vision");
-  if (!isOmniGlyphSupportedModel(model)) return skip(body, "model_not_approved");
+  if (!optionalOmniglyph) return skip(body, "module_unavailable");
+  if (!optionalOmniglyph.isOmniGlyphSupportedModel(model)) return skip(body, "model_not_approved");
   if (options?.providerTransport !== "direct") return skip(body, "transport_not_direct");
   if (!isClaudeFormat(body)) return skip(body, "source_format_not_claude");
 
@@ -57,7 +76,7 @@ async function applyOmniglyph(
   let outBody: Record<string, unknown>;
   try {
     const encoded = new TextEncoder().encode(JSON.stringify(body));
-    const result = await transformAnthropicMessages({ body: encoded, model });
+    const result = await optionalOmniglyph.transformAnthropicMessages({ body: encoded, model });
     if (!result.applied) return skip(body, result.reason ?? "not_profitable");
     outBody = JSON.parse(new TextDecoder().decode(result.body)) as Record<string, unknown>;
   } catch {

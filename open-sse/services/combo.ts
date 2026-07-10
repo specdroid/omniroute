@@ -25,6 +25,7 @@ import {
 } from "../utils/error.ts";
 import type { ComboDiagnostics } from "../utils/error.ts";
 import { buildTargetTimeoutRunner } from "./combo/targetTimeoutRunner.ts";
+import { isPhase1HeavyComboRequestBody } from "./combo/heavyRequestGate.ts";
 import { recordComboRequest, recordComboShadowRequest, getComboMetrics } from "./comboMetrics.ts";
 import {
   resolveComboConfig,
@@ -75,6 +76,8 @@ import { selectQuotaShareTarget } from "./combo/quotaShareStrategy.ts";
 import { makeConnectionConcurrencyResolver, lookupPositiveCap } from "./combo/concurrencyCaps.ts";
 import { acquireQuotaShareConcurrencySlot } from "./combo/quotaShareConcurrency.ts";
 import { orderTargetsByEvalScores } from "./evalRouting.ts";
+import { applyFallbackLiteCompression } from "./combo/fallbackLiteCompression.ts";
+import { estimateFallbackCompressionTokens } from "./combo/fallbackCompressionEstimate.ts";
 import type { CompressionMode } from "./compression/types.ts";
 import { getProviderConnections } from "../../src/lib/db/providers";
 import {
@@ -152,6 +155,7 @@ import {
 } from "./combo/providerWildcard.ts";
 import { resolveShadowTargets, scheduleShadowRouting } from "./combo/shadowRouting.ts";
 import { attemptCompatRejectedFallback } from "./combo/comboCompatFallback.ts";
+import { applyContextRequirements } from "./combo/contextRequirements.ts";
 import {
   filterTargetsByRequestCompatibility,
   resolveComboRuntimeUnits,
@@ -1205,6 +1209,7 @@ export async function handleComboChat({
   orderedTargets = _sticky.targets;
   orderedTargets = orderTargetsByEvalScores(orderedTargets, config.evalRouting, log);
   orderedTargets = filterTargetsByRequestCompatibility(orderedTargets, body, log);
+  orderedTargets = applyContextRequirements(orderedTargets, config.contextRequirements, log);
 
   // Task-aware reordering: only active for strategies ["smart","task","task-aware","task_aware","auto"].
   // Additive — does not affect any of the other 15 strategies.
@@ -1374,6 +1379,7 @@ export async function handleComboChat({
       let anySuccess = false;
       const abortControllers = new Map<number, AbortController>();
       const zeroLatencyOptimizationsEnabled = config.zeroLatencyOptimizationsEnabled === true;
+      const heavyRequest = isPhase1HeavyComboRequestBody(body);
 
       const executeTarget = async (
         i: number
@@ -1593,19 +1599,23 @@ export async function handleComboChat({
             config.fallbackCompressionMode &&
             config.fallbackCompressionMode !== "off"
           ) {
-            const { estimateTokens } = await import("./contextManager.ts");
-            const estimatedTokens = estimateTokens(JSON.stringify(attemptBody));
+            const estimatedTokens = estimateFallbackCompressionTokens(attemptBody);
             if (estimatedTokens > (config.fallbackCompressionThreshold ?? 1000)) {
-              const { applyCompression } = await import("./compression/strategySelector.ts");
-              const compressionResult = applyCompression(
-                attemptBody,
-                config.fallbackCompressionMode as CompressionMode,
-                // Opt into the TV1 bail-out so a throwing fallback engine is SKIPPED rather than
-                // propagating out of executeTarget and being swallowed as a "Speculative task
-                // error" (which silently drops this combo target). minGainPercent:0 keeps the
-                // advance behavior identical to the default path — this only adds skip-on-throw.
-                { model: modelStr, bailout: { enabled: true, minGainPercent: 0 } }
-              );
+              const compressionResult =
+                config.fallbackCompressionMode === "lite"
+                  ? applyFallbackLiteCompression(attemptBody)
+                  : (await import("./compression/strategySelector.ts")).applyCompression(
+                      attemptBody,
+                      config.fallbackCompressionMode as CompressionMode,
+                      {
+                        model: modelStr,
+                        // Static import is intentionally avoided here: strategySelector's
+                        // transitive engine graph is not available in every runtime/test
+                        // environment (e.g. optional omniglyph dependency). This fallback
+                        // path needs lazy loading to keep non-stacked combo routing portable.
+                        bailout: { enabled: true, minGainPercent: 0 },
+                      }
+                    );
               if (compressionResult.compressed) {
                 log.info(
                   "COMBO",
@@ -2287,7 +2297,12 @@ export async function handleComboChat({
         runningTasks.add(task);
         task.finally(() => runningTasks.delete(task));
 
-        if (zeroLatencyOptimizationsEnabled && config.hedging && i + 1 < orderedTargets.length) {
+        if (
+          zeroLatencyOptimizationsEnabled &&
+          !heavyRequest &&
+          config.hedging &&
+          i + 1 < orderedTargets.length
+        ) {
           const hedgeDelay = resolveDelayMs(config.hedgeDelayMs, 500);
           let timeoutResolve: () => void;
           const timeoutPromise = new Promise<void>((r) => {
@@ -2499,9 +2514,7 @@ async function handleRoundRobinCombo({
   // runtime-unavailable, we must reconsider these before returning 503, instead of
   // permanently dropping a compat-rejected-but-healthy provider.
   const compatKeptSet = new Set(filteredTargets);
-  const compatRejectedTargets = evalRankedTargets.filter(
-    (target) => !compatKeptSet.has(target)
-  );
+  const compatRejectedTargets = evalRankedTargets.filter((target) => !compatKeptSet.has(target));
   const modelCount = filteredTargets.length;
   if (modelCount === 0) {
     return comboModelNotFoundResponse("Round-robin combo has no executable targets");

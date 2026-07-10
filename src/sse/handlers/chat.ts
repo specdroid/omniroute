@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { resolveChatRequestBody } from "./requestBody";
+import { buildClientRawRequestPreview } from "./clientRawRequestPreview";
 import { normalizeReasoningRequest } from "@/shared/reasoning/effortStandardization";
-import { resolveRoutingModel } from "./resolveRoutingModel";
 import {
   getProviderCredentialsWithQuotaPreflight,
   markAccountUnavailable,
@@ -314,11 +314,7 @@ export async function handleChat(
       }
     }
     if (b.max_tokens !== undefined) {
-      if (
-        typeof b.max_tokens !== "number" ||
-        !Number.isInteger(b.max_tokens) ||
-        b.max_tokens < 1
-      ) {
+      if (typeof b.max_tokens !== "number" || !Number.isInteger(b.max_tokens) || b.max_tokens < 1) {
         return badParam("max_tokens", "must be a positive integer");
       }
     }
@@ -959,7 +955,7 @@ export function buildClientRawRequest(request: Request, body: unknown) {
   const url = new URL(request.url);
   return {
     endpoint: url.pathname,
-    body: cloneLogPayload(body),
+    body: buildClientRawRequestPreview(body),
     headers: Object.fromEntries(request.headers.entries()),
     signal: request.signal ?? null,
   };

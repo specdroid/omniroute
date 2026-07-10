@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import {
   type CompressionMode,
   type CompressionStats,
@@ -7,7 +8,23 @@ import {
   DEFAULT_RTK_CONFIG,
   DEFAULT_COMPRESSION_LANGUAGE_CONFIG,
 } from "./types.ts";
-import { anthropicImageTokens, ANTHROPIC_IMAGE_BLOCK_OVERHEAD_TOKENS } from "omniglyph";
+
+type OptionalOmniglyphStatsModule = {
+  anthropicImageTokens: (width: number, height: number, tier: string) => number;
+  ANTHROPIC_IMAGE_BLOCK_OVERHEAD_TOKENS: number;
+};
+
+const require = createRequire(import.meta.url);
+const optionalOmniglyphStats = (() => {
+  try {
+    return require("omniglyph") as OptionalOmniglyphStatsModule;
+  } catch {
+    return null;
+  }
+})();
+const anthropicImageTokens = optionalOmniglyphStats?.anthropicImageTokens ?? (() => 0);
+const ANTHROPIC_IMAGE_BLOCK_OVERHEAD_TOKENS =
+  optionalOmniglyphStats?.ANTHROPIC_IMAGE_BLOCK_OVERHEAD_TOKENS ?? 0;
 
 const CHARS_PER_TOKEN = 4;
 
@@ -29,9 +46,7 @@ function isAnthropicPngImageBlock(value: unknown): value is AnthropicImageBlock 
   const source = block.source as Record<string, unknown> | undefined;
   if (!source || typeof source !== "object") return false;
   return (
-    source.type === "base64" &&
-    source.media_type === "image/png" &&
-    typeof source.data === "string"
+    source.type === "base64" && source.media_type === "image/png" && typeof source.data === "string"
   );
 }
 
