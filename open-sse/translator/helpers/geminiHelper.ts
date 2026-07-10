@@ -175,14 +175,30 @@ export function convertOpenAIContentToParts(content: unknown): JsonRecord[] {
         //    so PDFs sent as `input_file` reach Gemini instead of being silently dropped (#2515).
         const file = toRecord(rec.file);
         const doc = toRecord(rec.document);
-        const rawDataStr = rec.data || rec.file_data || file?.data || doc?.data;
-        const mimeTypeFallback =
-          rec.mime_type || rec.media_type || file?.mime_type || doc?.mime_type || "application/pdf";
+        const rawDataStr =
+          rec.data ||
+          rec.file_data ||
+          rec.fileData ||
+          file?.data ||
+          file?.file_data ||
+          file?.fileData ||
+          doc?.data ||
+          doc?.file_data ||
+          doc?.fileData;
+        const explicitMimeType =
+          rec.mime_type ||
+          rec.mimeType ||
+          rec.media_type ||
+          file?.mime_type ||
+          file?.mimeType ||
+          doc?.mime_type ||
+          doc?.mimeType;
         if (typeof rawDataStr === "string" && !rawDataStr.startsWith("http")) {
-          const rawData = rawDataStr.replace(/^data:[a-zA-Z0-9/+-]+;base64,/, "");
+          const dataUrlMatch = rawDataStr.match(/^data:([^;,]+)(?:;[^,]*)?,/);
+          const rawData = rawDataStr.replace(/^data:[^,]+,/, "");
           parts.push({
             inlineData: {
-              mimeType: String(mimeTypeFallback),
+              mimeType: String(explicitMimeType || dataUrlMatch?.[1] || "application/pdf"),
               data: rawData,
             },
           });
