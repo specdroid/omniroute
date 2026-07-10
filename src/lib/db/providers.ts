@@ -26,6 +26,7 @@ import {
   toStringOrNull,
   toNumberOrZero,
 } from "./providers/columns";
+import type { ProviderConnection } from "@/lib/tokenHealthCheck";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -41,7 +42,9 @@ interface DbLike {
 
 // ──────────────── Provider Connections ────────────────
 
-export async function getProviderConnections(filter: JsonRecord = {}) {
+export async function getProviderConnections(
+  filter: JsonRecord = {}
+): Promise<ProviderConnection[]> {
   const db = getDbInstance() as unknown as DbLike;
   let sql = "SELECT * FROM provider_connections";
   const conditions: string[] = [];
@@ -50,6 +53,10 @@ export async function getProviderConnections(filter: JsonRecord = {}) {
   if (filter.provider) {
     conditions.push("provider = @provider");
     params.provider = filter.provider;
+  }
+  if (filter.authType) {
+    conditions.push("auth_type = @authType");
+    params.authType = filter.authType;
   }
   if (filter.isActive !== undefined) {
     conditions.push("is_active = @isActive");
@@ -61,7 +68,7 @@ export async function getProviderConnections(filter: JsonRecord = {}) {
   }
   sql += " ORDER BY priority ASC, updated_at DESC";
 
-  const rows = db.prepare(sql).all(params);
+  const rows = db.prepare<ProviderConnection>(sql).all(params);
   return rows.map((r) => {
     const camelRow = rowToCamel(r);
     return decryptConnectionFields(
@@ -73,7 +80,29 @@ export async function getProviderConnections(filter: JsonRecord = {}) {
         camelRow
       )
     );
-  });
+  }) as ProviderConnection[];
+}
+
+/**
+ * Lightweight variant used by the health endpoint.  Returns only the fields
+ * needed for status reporting (provider, isActive, rateLimitedUntil) without
+ * decrypting token fields — decryption of 2000+ rows is O(n) CPU work that
+ * blocks the event loop and makes the health endpoint slow.
+ */
+export async function getProviderConnectionsHealth(): Promise<
+  Array<{ provider: string; isActive: boolean; rateLimitedUntil: string | null }>
+> {
+  const db = getDbInstance() as unknown as DbLike;
+  const rows = db
+    .prepare(
+      "SELECT provider, is_active, rate_limited_until FROM provider_connections ORDER BY priority ASC"
+    )
+    .all() as Array<{ provider: string; is_active: number; rate_limited_until: string | null }>;
+  return rows.map((r) => ({
+    provider: r.provider,
+    isActive: r.is_active === 1,
+    rateLimitedUntil: r.rate_limited_until ?? null,
+  }));
 }
 
 export async function getProviderConnectionById(id: string) {
@@ -613,8 +642,9 @@ export async function clearConnectionErrorIfUnchanged(
   }
 ): Promise<boolean> {
   const db = getDbInstance() as unknown as DbLike;
-  const result = db.prepare(
-    `
+  const result = db
+    .prepare(
+      `
     UPDATE provider_connections SET
       test_status = 'active',
       last_error = NULL,
@@ -630,13 +660,14 @@ export async function clearConnectionErrorIfUnchanged(
       AND IFNULL(last_error_at, '') = ?
       AND IFNULL(rate_limited_until, '') = ?
     `
-  ).run(
-    new Date().toISOString(),
-    id,
-    expected.testStatus ?? "",
-    expected.lastErrorAt ?? "",
-    expected.rateLimitedUntil ?? ""
-  );
+    )
+    .run(
+      new Date().toISOString(),
+      id,
+      expected.testStatus ?? "",
+      expected.lastErrorAt ?? "",
+      expected.rateLimitedUntil ?? ""
+    );
   const applied = (result.changes ?? 0) > 0;
   if (applied) {
     backupDbFile("pre-write");

@@ -344,6 +344,53 @@ test("OpenAI -> Kiro synthesizes tools schema when body.tools is omitted but his
   assert.deepEqual(names, ["bash", "edit"]);
 });
 
+test("OpenAI -> Kiro compacts oversized tool metadata instead of embedding full docs", () => {
+  const verboseDescription = "Read files safely. " + "A".repeat(5000);
+  const result = buildKiroPayload(
+    "claude-sonnet-4",
+    {
+      messages: [{ role: "user", content: "Use the tool if needed" }],
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "read_file",
+            description: verboseDescription,
+            parameters: {
+              type: "object",
+              description: "root schema doc",
+              properties: {
+                path: {
+                  type: "string",
+                  description: "absolute path to read",
+                  title: "Path",
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+    false,
+    null
+  );
+
+  const context = result.conversationState.currentMessage.userInputMessage.userInputMessageContext;
+  const toolSpec = (context?.tools as Array<any>)[0]?.toolSpecification;
+  assert.ok(toolSpec, "tool schema should be attached to currentMessage");
+  assert.ok(
+    toolSpec.description.length <= 280,
+    `expected compact description, got ${toolSpec.description.length} chars`
+  );
+  assert.equal("description" in toolSpec.inputSchema.json, false);
+  assert.equal("description" in toolSpec.inputSchema.json.properties.path, false);
+  assert.equal("title" in toolSpec.inputSchema.json.properties.path, false);
+  assert.doesNotMatch(
+    result.conversationState.currentMessage.userInputMessage.content,
+    /# Tool Documentation/
+  );
+});
+
 test("OpenAI -> Kiro does not override body.tools when caller already provides a schema", () => {
   const result = buildKiroPayload(
     "claude-opus-4.7",

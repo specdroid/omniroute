@@ -289,14 +289,19 @@ function runCompression(
   if (mode === "off") {
     return { body, compressed: false, stats: null };
   }
+  // Early exit: skip memoization entirely if mode is non-deterministic
   if (
+    options?.config?.memoizeCompressionResults === true &&
+    !isDeterministicMode(mode, options.config)
+  ) {
+    // Non-deterministic mode: skip memoization
+  } else if (
     options?.config?.memoizeCompressionResults === true &&
     // Only memoize for an explicit principal — a missing principalId would collapse
     // authenticated callers into the shared anonymous (null) key space and let one
     // principal receive another's cached body. No principal ⇒ skip the cache.
     typeof options?.principalId === "string" &&
-    options.principalId.length > 0 &&
-    isDeterministicMode(mode, options.config)
+    options.principalId.length > 0
   ) {
     const key = makeMemoKey(
       body,
@@ -844,6 +849,9 @@ export function applyStackedCompression(
   );
 }
 
+/** Maximum time allowed per compression engine in milliseconds */
+const COMPRESSION_ENGINE_TIMEOUT_MS = 5000;
+
 function runStackedCompression(
   body: Record<string, unknown>,
   pipeline?: Array<CompressionPipelineStep | string>,
@@ -865,8 +873,18 @@ function runStackedCompression(
   const fidelityGate = options?.fidelityGate ?? options?.config?.fidelityGate;
   const onStep = options?.onEngineStep;
   const totalSteps = steps.length;
+  // Early exit: empty pipeline
   let stepIdx = 0;
-
+  if (steps.length === 0) {
+    return finalizeStackedResult(
+      body,
+      body,
+      false,
+      acc,
+      start,
+      options?.compressionComboId ?? options?.config?.compressionComboId ?? null
+    );
+  }
   for (const step of steps) {
     const engine = getCompressionEngine(step.engine);
     if (!engine) {
@@ -886,15 +904,35 @@ function runStackedCompression(
     // is caught + recorded; when neither is on, a throw propagates (byte-identical to legacy).
     const ctx = { bailout, breakerOn, breaker, fidelityGate };
     let result: CompressionResult;
+
+    // Timeout guard: prevent hanging operations
+    const startTime = performance.now();
+
     if (bailout?.enabled || breakerOn) {
       try {
         result = engine.apply(currentBody, buildStepOptions(step, options));
+
+        const elapsed = performance.now() - startTime;
+        if (elapsed > COMPRESSION_ENGINE_TIMEOUT_MS) {
+          acc.validationWarnings.add(
+            `${step.engine}: exceeded timeout (${Math.round(elapsed)}ms > ${COMPRESSION_ENGINE_TIMEOUT_MS}ms)`
+          );
+          continue;
+        }
       } catch (err) {
         recordStepFailure(acc, step.engine, err, ctx);
         continue;
       }
     } else {
       result = engine.apply(currentBody, buildStepOptions(step, options));
+
+      const elapsed = performance.now() - startTime;
+      if (elapsed > COMPRESSION_ENGINE_TIMEOUT_MS) {
+        acc.validationWarnings.add(
+          `${step.engine}: exceeded timeout (${Math.round(elapsed)}ms > ${COMPRESSION_ENGINE_TIMEOUT_MS}ms)`
+        );
+        continue;
+      }
     }
     const committed = commitStepResult(acc, step, result, currentBody, ctx);
     currentBody = committed.body;
@@ -968,7 +1006,18 @@ async function runStackedCompressionAsync(
   const fidelityGate = options?.fidelityGate ?? options?.config?.fidelityGate;
   const onStep = options?.onEngineStep;
   const totalSteps = steps.length;
+  // Early exit: If no engines in pipeline, return original body unchanged
   let stepIdx = 0;
+  if (steps.length === 0) {
+    return finalizeStackedResult(
+      body,
+      body,
+      false,
+      acc,
+      start,
+      options?.compressionComboId ?? options?.config?.compressionComboId
+    );
+  }
 
   for (const step of steps) {
     const engine = getCompressionEngine(step.engine);

@@ -233,4 +233,7 @@ omniroute.md
 # mise configuration
 mise.toml
 _artifacts/
+
+# AI agent/continuation tool internal state
+.omo/
 .claude-flow/

@@ -44,6 +44,8 @@ import {
   protectPipelinePayloads,
   buildRequestSummary,
 } from "./callLogs/format";
+import type { ProviderConnection } from "@/lib/tokenHealthCheck";
+import { getProviderConnections } from "@/lib/db/providers";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -122,12 +124,11 @@ async function resolveAccountName(connectionId: string | null | undefined) {
   }
 
   try {
-    const { getProviderConnections } = await import("@/lib/localDb");
-    const connections = await getProviderConnections();
-    const conn = connections.find((item) => item.id === connectionId);
-    if (conn) {
+    const connections: ProviderConnection[] = await getProviderConnections();
+    const match = connections.find((conn) => conn.connectionId === connectionId);
+    if (match) {
       account = pickDisplayValue(
-        [toStringOrNull(conn.name), toStringOrNull(conn.email)],
+        [toStringOrNull(match.name), toStringOrNull(match.email)],
         true,
         account
       );

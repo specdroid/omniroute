@@ -10,6 +10,7 @@ import {
   parseToolInput,
   normalizeKiroToolSchema,
   serializeToolResultContent,
+  compactKiroToolDescription,
 } from "./openai-to-kiro/messageHelpers.ts";
 
 /**
@@ -85,7 +86,6 @@ function convertMessages(messages, tools, model) {
             tools?: Array<Record<string, unknown>>;
           };
         };
-        _toolDocs?: string;
       } = {
         userInputMessage: {
           content: content,
@@ -114,22 +114,17 @@ function convertMessages(messages, tools, model) {
         if (!userMsg.userInputMessage.userInputMessageContext) {
           userMsg.userInputMessage.userInputMessageContext = {};
         }
-        // Kiro API rejects requests with tool descriptions > ~10000 chars.
-        // Move long descriptions to system prompt (same approach as kiro-gateway).
-        const TOOL_DESC_MAX = 10000;
-        const toolDocs: string[] = [];
+        // Kiro request bodies become very large under tool-heavy agent prompts
+        // (historical prod 500s on `kiro/auto` were 280-469 KB streaming requests
+        // with 21-22 tools). Keep only a terse summary per tool and strip nested
+        // schema prose in normalizeKiroToolSchema() so we preserve structure
+        // without shipping the full manual on every request.
         userMsg.userInputMessage.userInputMessageContext.tools = tools.map((t) => {
           const name = t.function?.name || t.name;
-          let description = t.function?.description || t.description || "";
-
-          if (!description.trim()) {
-            description = `Tool: ${name}`;
-          }
-
-          if (description.length > TOOL_DESC_MAX) {
-            toolDocs.push(`## Tool: ${name}\n\n${description}`);
-            description = `[Full documentation in system prompt under '## Tool: ${name}']`;
-          }
+          const description = compactKiroToolDescription(
+            t.function?.description || t.description || "",
+            name
+          );
 
           return {
             toolSpecification: {
@@ -143,10 +138,6 @@ function convertMessages(messages, tools, model) {
             },
           };
         });
-        // Attach tool docs to message so buildKiroPayload can prepend to content
-        if (toolDocs.length > 0) {
-          userMsg._toolDocs = toolDocs.join("\n\n---\n\n");
-        }
         toolsAttached = true;
       }
 
@@ -368,7 +359,10 @@ function convertMessages(messages, tools, model) {
     }
     currentMessage.userInputMessage.userInputMessageContext.tools = tools.map((t) => {
       const name = t.function?.name || t.name;
-      const description = t.function?.description || t.description || `Tool: ${name}`;
+      const description = compactKiroToolDescription(
+        t.function?.description || t.description || "",
+        name
+      );
       return {
         toolSpecification: {
           name,
@@ -752,11 +746,7 @@ export function buildKiroPayload(model, body, stream, credentials) {
   const timestamp = new Date().toISOString();
   finalContent = `[Context: Current time is ${timestamp}]\n\n${finalContent}`;
 
-  // Prepend tool documentation for tools with long descriptions (moved from toolSpecification)
-  const toolDocs = (currentMessage as { _toolDocs?: string } | null)?._toolDocs;
-  if (toolDocs) {
-    finalContent = `# Tool Documentation\n\n${toolDocs}\n\n---\n\n${finalContent}`;
-  }
+
 
   const payload: {
     conversationState: {
