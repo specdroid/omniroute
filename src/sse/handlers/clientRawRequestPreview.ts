@@ -9,6 +9,29 @@ function truncatePreviewText(value: string): string {
     : value;
 }
 
+function previewMessageContent(content: unknown): unknown {
+  if (typeof content === "string") {
+    return truncatePreviewText(content);
+  }
+  if (Array.isArray(content)) {
+    return content.map((item) => {
+      if (item && typeof item === "object") {
+        const block = item as JsonRecord;
+        if (block.type === "text") {
+          return { type: "text", text: truncatePreviewText(block.text as string) };
+        }
+        if (block.type === "image_url") {
+          return { type: "image_url", image_url: { url: "[redacted_large_image_url]" } };
+        }
+        // Unknown block type — keep type tag only
+        return { type: block.type };
+      }
+      return typeof item === "string" ? truncatePreviewText(item) : item;
+    });
+  }
+  return content;
+}
+
 function previewMessage(message: unknown): unknown {
   if (!message || typeof message !== "object") {
     return typeof message === "string" ? truncatePreviewText(message) : message;
@@ -18,12 +41,7 @@ function previewMessage(message: unknown): unknown {
   return {
     role: msg.role,
     name: msg.name,
-    content:
-      typeof msg.content === "string"
-        ? truncatePreviewText(msg.content)
-        : Array.isArray(msg.content)
-          ? { itemCount: msg.content.length }
-          : msg.content,
+    content: previewMessageContent(msg.content),
   };
 }
 
